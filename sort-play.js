@@ -2670,6 +2670,7 @@
     valence: false,
     acousticness: false,
     instrumentalness: false,
+    key: false,
     filterLiked: false,
     sortByLiked: false,
     filterSingles: false,
@@ -12860,6 +12861,7 @@
           "valence",
           "acousticness",
           "instrumentalness",
+          "key",
           "filterFollowedMain",
           "filterFollowedAny",
           "removeFollowed",
@@ -12906,6 +12908,7 @@
           valence: { fullName: "valence", shortName: "Valence" },
           acousticness: { fullName: "acousticness", shortName: "Acousticness" },
           instrumentalness: { fullName: "instrumentalness", shortName: "Instrumentalness" },
+          key: { fullName: "key (Camelot)", shortName: "Key" },
           tasteMatch: { fullName: "taste profile match", shortName: "Taste Match" },
           aiPick: { fullName: "AI recommendation", shortName: "AI Pick" },
           default: { fullName: "default order", shortName: "Default" },
@@ -16486,6 +16489,7 @@
     let cfAcousticMode = 'all';
     let cfInstrumentalMode = 'all';
     let cfReleaseTypes = new Set(['album', 'ep', 'single', 'compilation']);
+    let cfSelectedKeys = new Set();
     let cfRemoveDuplicates = false;
     let cfOnePerArtist = false;
     let cfRemoveTrashed = false;
@@ -17073,6 +17077,17 @@
             });
         }
 
+        if (cfSelectedKeys.size > 0) {
+            badges.push({
+                text: `Key: ${Array.from(cfSelectedKeys).join(', ')}`,
+                clear: () => {
+                    cfSelectedKeys.clear();
+                    modalContainer.querySelectorAll('.key-pill-btn.active').forEach(b => b.classList.remove('active'));
+                    debouncedUpdateTrackFilters();
+                }
+            });
+        }
+
         if (cfRemoveDuplicates) badges.push({ text: 'Remove Duplicates', clear: () => { cfRemoveDuplicates = false; modalContainer.querySelector('#cf-remove-duplicates').checked = false; debouncedUpdateTrackFilters(); } });
         if (cfOnePerArtist) badges.push({ text: 'One per Artist', clear: () => { cfOnePerArtist = false; modalContainer.querySelector('#cf-one-per-artist').checked = false; debouncedUpdateTrackFilters(); } });
         if (cfRemoveTrashed) badges.push({ text: 'Remove Trashed', clear: () => { cfRemoveTrashed = false; modalContainer.querySelector('#cf-remove-trashed').checked = false; debouncedUpdateTrackFilters(); } });
@@ -17401,6 +17416,13 @@
                     else if (type === 'single') resolvedType = 'single';
                     
                     if (!cfReleaseTypes.has(resolvedType)) {
+                        track.isRemovedByStatus = true;
+                    }
+                }
+
+                if (!track.isRemovedByStatus && cfSelectedKeys.size > 0) {
+                    const camelot = getCamelotKey(track.features);
+                    if (!camelot || !cfSelectedKeys.has(camelot)) {
                         track.isRemovedByStatus = true;
                     }
                 }
@@ -17967,6 +17989,12 @@
         { group: 'Audio Features', id: 'features.speechiness', label: 'Speechiness', type: 'number' }
     ];
 
+    const camelotFilterCodes = [];
+    for (let i = 1; i <= 12; i++) { camelotFilterCodes.push(`${i}A`); camelotFilterCodes.push(`${i}B`); }
+    const keyFilterHtml = camelotFilterCodes.map(code =>
+        `<button class="key-pill-btn" data-camelot="${code}">${code}</button>`
+    ).join('');
+
     let currentFilterGroup = '';
     const rangeFiltersHtml = rangeFiltersConfig.map(cfg => {
         let isDeferred = false;
@@ -18320,6 +18348,12 @@
       .reset-filter-btn { background: transparent; border: none; color: #b3b3b3; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 4px; border-radius: 50%; transition: color 0.2s, background-color 0.2s; }
       .reset-filter-btn:hover { color: #fff; background-color: rgba(255, 255, 255, 0.1); }
       .reset-filter-btn svg { width: 16px; height: 16px; }
+      .key-filter-block { margin-top: 20px; }
+      .key-filter-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+      .key-pill-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+      .key-pill-btn { background: #282828; border: 1px solid #434343; color: #b3b3b3; padding: 5px 0; border-radius: 14px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s; min-width: 38px; text-align: center; }
+      .key-pill-btn.active { background: #1db954; color: black; border-color: #1db954; }
+      .key-pill-btn:hover:not(.active) { color: #fff; border-color: #fff; }
     </style>
     
     <div class="top-right-controls">
@@ -18577,6 +18611,23 @@
                     </div>
                     <div class="range-filters-items">
                         ${rangeFiltersHtml}
+                        <div class="key-filter-block">
+                            <div class="key-filter-header">
+                                <div class="settings-title" style="display: flex; align-items: center; margin: 0;">
+                                    Key (Camelot)
+                                    <span class="tooltip-container" style="display: inline-flex; align-items: center; margin-left: 6px;">
+                                        ${infoIconSvg.replace('margin-bottom: 4px;', 'margin-bottom: 0px;')}
+                                        <span class="custom-tooltip custom-tooltip-bottom" style="font-weight: normal; max-width: 240px;">Filter by musical key. Select one or more Camelot codes to keep only tracks in those keys. Tracks with no key data are hidden while this filter is active.</span>
+                                    </span>
+                                </div>
+                                <button id="resetKeyFilterBtn" class="reset-filter-btn" title="Reset Key Filter">
+                                    ${resetIconSvg}
+                                </button>
+                            </div>
+                            <div class="key-pill-grid">
+                                ${keyFilterHtml}
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -18745,6 +18796,31 @@
             }
         });
     });
+
+    modalContainer.querySelectorAll('.key-pill-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const cam = btn.dataset.camelot;
+            if (btn.classList.contains('active')) {
+                btn.classList.remove('active');
+                cfSelectedKeys.delete(cam);
+            } else {
+                btn.classList.add('active');
+                cfSelectedKeys.add(cam);
+            }
+            debouncedUpdateTrackFilters();
+        });
+    });
+
+    const resetKeyFilterBtn = modalContainer.querySelector('#resetKeyFilterBtn');
+    if (resetKeyFilterBtn) {
+        resetKeyFilterBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            cfSelectedKeys.clear();
+            modalContainer.querySelectorAll('.key-pill-btn.active').forEach(b => b.classList.remove('active'));
+            debouncedUpdateTrackFilters();
+        });
+    }
 
     const setSegmented = (id, callback) => {
         const control = modalContainer.querySelector(`#${id}`);
@@ -19258,6 +19334,9 @@
         cfReleaseTypes = new Set(['album', 'ep', 'single', 'compilation']);
         modalContainer.querySelectorAll('#cf-release-types .pill-btn').forEach(b => b.classList.add('active'));
 
+        cfSelectedKeys.clear();
+        modalContainer.querySelectorAll('.key-pill-btn.active').forEach(b => b.classList.remove('active'));
+
         cfRemoveDuplicates = false;
         const dupToggle = modalContainer.querySelector('#cf-remove-duplicates');
         if (dupToggle) dupToggle.checked = false;
@@ -19303,6 +19382,9 @@
 
         cfReleaseTypes = new Set(['album', 'ep', 'single', 'compilation']);
         modalContainer.querySelectorAll('#cf-release-types .pill-btn').forEach(b => b.classList.add('active'));
+
+        cfSelectedKeys.clear();
+        modalContainer.querySelectorAll('.key-pill-btn.active').forEach(b => b.classList.remove('active'));
 
         cfRemoveDuplicates = false;
         const dupToggle = modalContainer.querySelector('#cf-remove-duplicates');
@@ -20363,7 +20445,7 @@
         tracksForProcessing = await processTrueReleaseDatesConcurrently(tracksWithPopularity, () => {});
     }
 
-    const audioFeatureSortTypes = ['tempo', 'energy', 'danceability', 'valence', 'acousticness', 'instrumentalness'];
+    const audioFeatureSortTypes = ['tempo', 'energy', 'danceability', 'valence', 'acousticness', 'instrumentalness', 'key'];
     if (audioFeatureSortTypes.includes(sortType)) {
         const trackIds = tracksWithPopularity.map(t => Spicetify.URI.isLocal(t.uri) ? null : (t.trackId || t.uri.split(":")[2])).filter(Boolean);
         const allStats = await getBatchTrackStats(trackIds);
@@ -20449,11 +20531,25 @@
             });
             
             sortedTracks = [...validFeatureTracks, ...invalidFeatureTracks];
-            
+
             if (invalidFeatureTracks.length > 0 && !isHeadless) {
                  showNotification(`${invalidFeatureTracks.length} tracks missing ${sortType} data.`, 'warning');
             }
             break;
+        case 'key': {
+            const withKeyValues = uniqueTracks.map(track => ({ track, keyValue: getCamelotSortValue(track) }));
+            const validKeyTracks = withKeyValues.filter(item => item.keyValue !== null);
+            const invalidKeyTracks = withKeyValues.filter(item => item.keyValue === null).map(item => item.track);
+
+            validKeyTracks.sort((a, b) => isAscending ? a.keyValue - b.keyValue : b.keyValue - a.keyValue);
+
+            sortedTracks = [...validKeyTracks.map(item => item.track), ...invalidKeyTracks];
+
+            if (invalidKeyTracks.length > 0 && !isHeadless) {
+                 showNotification(`${invalidKeyTracks.length} tracks missing key data.`, 'warning');
+            }
+            break;
+        }
         case "shuffle":
             sortedTracks = shuffleArray(uniqueTracks);
             break;
@@ -30238,6 +30334,7 @@
               { backgroundColor: "transparent", color: "white", text: "Valence", sortType: "valence", hasInnerButton: true },
               { backgroundColor: "transparent", color: "white", text: "Acousticness", sortType: "acousticness", hasInnerButton: true },
               { backgroundColor: "transparent", color: "white", text: "Instrumentalness", sortType: "instrumentalness", hasInnerButton: true },
+              { backgroundColor: "transparent", color: "white", text: "Key (Camelot)", sortType: "key", hasInnerButton: true },
             ],
           },
         ],
@@ -40695,6 +40792,36 @@
 
             sortedTracks = [...sortedTracksWithData, ...tracksWithoutData];
 
+        } else if (sortType === "key") {
+            const trackIds = tracksWithPopularity.map(t => Spicetify.URI.isLocal(t.uri) ? null : t.trackId).filter(Boolean);
+            const allStats = await getBatchTrackStats(trackIds, (progress) => {
+                const overallProgress = 60 + Math.floor(progress * 0.40);
+                updateProgressText(`${overallProgress}%`);
+            });
+
+            const tracksWithAudioFeatures = tracksWithPopularity.map(track => {
+                const stats = allStats[track.trackId] || {};
+                return { ...track, ...stats };
+            });
+
+            const deduplicationResult = await deduplicateTracks(
+                tracksWithAudioFeatures,
+                false,
+                isArtistPage,
+                (progress) => { updateProgressText(`Dedup ${progress}%`); }
+            );
+            uniqueTracks = deduplicationResult.unique;
+            removedTracks = deduplicationResult.removed;
+
+            const withKeyValues = uniqueTracks.map(track => ({ track, keyValue: getCamelotSortValue(track) }));
+            const tracksWithData = withKeyValues.filter(item => item.keyValue !== null);
+            const tracksWithoutData = withKeyValues.filter(item => item.keyValue === null).map(item => item.track);
+            missingDataCount = tracksWithoutData.length;
+
+            tracksWithData.sort((a, b) => isAscending ? a.keyValue - b.keyValue : b.keyValue - a.keyValue);
+
+            sortedTracks = [...tracksWithData.map(item => item.track), ...tracksWithoutData];
+
         } else if (sortType === "scrobbles" || sortType === "personalScrobbles" || sortType === "personalScrobblesRange") {
             try {
                 let tracksWithScrobbles;
@@ -41237,6 +41364,15 @@
           camelotKey = KEY_TO_CAMELOT_MAP[keyName + modeSuffix] || KEY_TO_CAMELOT_MAP[keyName] || null;
       }
       return camelotKey;
+  }
+
+  function getCamelotSortValue(features) {
+      const camelot = getCamelotKey(features);
+      if (!camelot) return null;
+      const num = parseInt(camelot, 10);
+      if (isNaN(num)) return null;
+      const isB = camelot.slice(-1).toUpperCase() === 'B';
+      return num * 2 + (isB ? 1 : 0);
   }
 
   function startProcessing(buttonText = null) {
