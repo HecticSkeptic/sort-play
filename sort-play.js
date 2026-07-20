@@ -16490,6 +16490,7 @@
     let cfInstrumentalMode = 'all';
     let cfReleaseTypes = new Set(['album', 'ep', 'single', 'compilation']);
     let cfSelectedKeys = new Set();
+    let cfHarmonicMode = false;
     let cfRemoveDuplicates = false;
     let cfOnePerArtist = false;
     let cfRemoveTrashed = false;
@@ -18631,9 +18632,16 @@
                                         <span class="custom-tooltip custom-tooltip-bottom" style="font-weight: normal; max-width: 240px;">Filter by musical key. Select one or more Camelot codes to keep only tracks in those keys. Tracks with no key data are hidden while this filter is active.</span>
                                     </span>
                                 </div>
-                                <button id="resetKeyFilterBtn" class="reset-filter-btn" title="Reset Key Filter">
-                                    ${resetIconSvg}
-                                </button>
+                                <div style="display: flex; align-items: center; gap: 12px;">
+                                    <span class="tooltip-container" style="display: inline-flex; align-items: center; gap: 6px;">
+                                        <span style="font-size: 12px; color: #c1c1c1;">Harmonic</span>
+                                        <label class="switch"><input type="checkbox" id="cfHarmonicToggle"><span class="sliderx"></span></label>
+                                        <span class="custom-tooltip custom-tooltip-bottom" style="font-weight: normal; max-width: 240px;">When on, clicking a key selects it plus its harmonically compatible neighbors (±1 on the wheel and the relative major/minor), e.g. 8A also selects 7A, 9A and 8B.</span>
+                                    </span>
+                                    <button id="resetKeyFilterBtn" class="reset-filter-btn" title="Reset Key Filter">
+                                        ${resetIconSvg}
+                                    </button>
+                                </div>
                             </div>
                             <div class="key-pill-grid">
                                 ${keyFilterHtml}
@@ -18808,10 +18816,26 @@
         });
     });
 
+    const harmonicGroup = (camelot) => {
+        const num = parseInt(camelot, 10);
+        const letter = camelot.slice(-1);
+        if (isNaN(num) || (letter !== 'A' && letter !== 'B')) return [camelot];
+        const wrap = (n) => ((n - 1 + 12) % 12) + 1;
+        const relative = letter === 'A' ? 'B' : 'A';
+        return [`${num}${letter}`, `${wrap(num + 1)}${letter}`, `${wrap(num - 1)}${letter}`, `${num}${relative}`];
+    };
+
     modalContainer.querySelectorAll('.key-pill-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const cam = btn.dataset.camelot;
-            if (btn.classList.contains('active')) {
+            if (cfHarmonicMode) {
+                const groupSet = new Set(harmonicGroup(cam));
+                cfSelectedKeys.clear();
+                groupSet.forEach(g => cfSelectedKeys.add(g));
+                modalContainer.querySelectorAll('.key-pill-btn').forEach(b => {
+                    b.classList.toggle('active', groupSet.has(b.dataset.camelot));
+                });
+            } else if (btn.classList.contains('active')) {
                 btn.classList.remove('active');
                 cfSelectedKeys.delete(cam);
             } else {
@@ -18821,6 +18845,13 @@
             debouncedUpdateTrackFilters();
         });
     });
+
+    const cfHarmonicToggle = modalContainer.querySelector('#cfHarmonicToggle');
+    if (cfHarmonicToggle) {
+        cfHarmonicToggle.addEventListener('change', (e) => {
+            cfHarmonicMode = e.target.checked;
+        });
+    }
 
     const resetKeyFilterBtn = modalContainer.querySelector('#resetKeyFilterBtn');
     if (resetKeyFilterBtn) {
