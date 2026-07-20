@@ -17989,10 +17989,18 @@
         { group: 'Audio Features', id: 'features.speechiness', label: 'Speechiness', type: 'number' }
     ];
 
-    const camelotFilterCodes = [];
-    for (let i = 1; i <= 12; i++) { camelotFilterCodes.push(`${i}A`); camelotFilterCodes.push(`${i}B`); }
-    const keyFilterHtml = camelotFilterCodes.map(code =>
-        `<button class="key-pill-btn" data-camelot="${code}">${code}</button>`
+    const camelotFilterEntries = [];
+    for (let k = 0; k < 12; k++) {
+        for (let m = 0; m <= 1; m++) {
+            const camelot = formatKey(k, m, 'camelot');
+            const standard = formatKey(k, m, 'standard');
+            const order = parseInt(camelot, 10) * 2 + (camelot.slice(-1) === 'B' ? 1 : 0);
+            camelotFilterEntries.push({ camelot, standard, order });
+        }
+    }
+    camelotFilterEntries.sort((a, b) => a.order - b.order);
+    const keyFilterHtml = camelotFilterEntries.map(e =>
+        `<button class="key-pill-btn" data-camelot="${e.camelot}"><span class="key-pill-camelot">${e.camelot}</span><span class="key-pill-standard">${e.standard}</span></button>`
     ).join('');
 
     let currentFilterGroup = '';
@@ -18351,8 +18359,11 @@
       .key-filter-block { margin-top: 20px; }
       .key-filter-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
       .key-pill-grid { display: flex; flex-wrap: wrap; gap: 6px; }
-      .key-pill-btn { background: #282828; border: 1px solid #434343; color: #b3b3b3; padding: 5px 0; border-radius: 14px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s; min-width: 38px; text-align: center; }
+      .key-pill-btn { background: #282828; border: 1px solid #434343; color: #b3b3b3; padding: 4px 8px; border-radius: 12px; cursor: pointer; transition: all 0.2s; min-width: 44px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+      .key-pill-camelot { font-size: 12px; font-weight: 700; }
+      .key-pill-standard { font-size: 10px; font-weight: 500; opacity: 0.65; margin-top: 1px; }
       .key-pill-btn.active { background: #1db954; color: black; border-color: #1db954; }
+      .key-pill-btn.active .key-pill-standard { opacity: 0.85; }
       .key-pill-btn:hover:not(.active) { color: #fff; border-color: #fff; }
     </style>
     
